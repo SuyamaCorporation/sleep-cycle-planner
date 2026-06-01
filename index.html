@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>睡眠周期プランナー — アプリ工場 #208</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif; }
+  input:focus, select:focus { outline: none; box-shadow: 0 0 0 3px rgba(129,140,248,0.4); }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+  .fade-in { animation: fadeIn 0.4s ease both; }
+  @keyframes twinkle { 0%,100%{opacity:0.4;} 50%{opacity:1;} }
+  .star { animation: twinkle var(--dur,2s) ease-in-out infinite; }
+  .rec-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(99,102,241,0.2); }
+  .rec-card { transition: all 0.25s ease; }
+  .sleep-band { transition: all 0.5s ease; }
+</style>
+</head>
+<body class="bg-gradient-to-br from-indigo-950 via-purple-950 to-slate-900 min-h-screen text-white">
+
+<!-- 星 -->
+<div class="fixed inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+  <span class="star absolute text-white text-xs" style="top:8%;left:15%;--dur:2.1s">✦</span>
+  <span class="star absolute text-white text-xs" style="top:15%;left:70%;--dur:3s">✧</span>
+  <span class="star absolute text-white text-sm" style="top:5%;left:45%;--dur:1.8s">⭐</span>
+  <span class="star absolute text-white text-xs" style="top:25%;left:88%;--dur:2.5s">✦</span>
+  <span class="star absolute text-white text-xs" style="top:35%;left:5%;--dur:3.2s">✧</span>
+  <span class="star absolute text-white text-xs" style="top:12%;left:30%;--dur:2.8s">✦</span>
+  <span class="star absolute text-white text-xs" style="top:20%;left:55%;--dur:1.5s">✧</span>
+</div>
+
+<header class="relative z-10 text-center px-6 pt-12 pb-8">
+  <div class="flex items-center justify-center gap-3 mb-3">
+    <span class="text-5xl">🌙</span>
+    <span class="text-sm bg-white/10 border border-white/20 px-3 py-1 rounded-full font-medium text-purple-200">アプリ工場 #208</span>
+  </div>
+  <h1 class="text-4xl md:text-5xl font-black mb-3 bg-gradient-to-r from-indigo-200 via-purple-200 to-pink-200 bg-clip-text text-transparent">
+    睡眠周期プランナー
+  </h1>
+  <p class="text-purple-300 text-lg">90分サイクルで、ベストな就寝・起床時刻を逆算します。</p>
+</header>
+
+<main class="relative z-10 max-w-3xl mx-auto px-6 pb-12 space-y-6">
+
+  <!-- モード切替 -->
+  <div class="flex bg-white/10 rounded-2xl p-1 border border-white/10" role="tablist" aria-label="モード選択">
+    <button id="modeA" role="tab" aria-selected="true" class="flex-1 py-3 rounded-xl font-bold transition text-sm" onclick="setMode('A')">
+      🛌 寝る時刻 → 起きる時刻
+    </button>
+    <button id="modeB" role="tab" aria-selected="false" class="flex-1 py-3 rounded-xl font-bold transition text-sm" onclick="setMode('B')">
+      ⏰ 起きる時刻 → 寝る時刻
+    </button>
+  </div>
+
+  <!-- 入力 -->
+  <section class="bg-white/10 border border-white/15 rounded-2xl p-6 backdrop-blur-sm" aria-label="時刻入力">
+    <div id="labelA" class="block">
+      <label for="sleepTime" class="block text-purple-200 font-semibold mb-2 text-sm">🛌 就寝予定時刻</label>
+      <input id="sleepTime" type="time" aria-label="就寝予定時刻" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-white text-2xl font-bold text-center transition" />
+    </div>
+    <div id="labelB" class="hidden">
+      <label for="wakeTime" class="block text-purple-200 font-semibold mb-2 text-sm">⏰ 起床予定時刻</label>
+      <input id="wakeTime" type="time" aria-label="起床予定時刻" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-white text-2xl font-bold text-center transition" />
+    </div>
+    <button id="calcBtn" class="mt-4 w-full bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 font-bold py-3 rounded-xl transition shadow-lg active:scale-95 text-lg" aria-label="計算する">
+      ✨ 計算する
+    </button>
+  </section>
+
+  <!-- 結果 -->
+  <section id="resultSection" class="hidden space-y-3 fade-in" aria-label="推奨時刻" aria-live="polite">
+    <h2 class="text-lg font-bold text-purple-200 mb-2" id="resultTitle"></h2>
+    <div id="resultCards" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+  </section>
+
+  <!-- 24時間タイムライン -->
+  <section id="timelineSection" class="hidden bg-white/10 border border-white/15 rounded-2xl p-5 backdrop-blur-sm fade-in" aria-label="睡眠タイムライン">
+    <h2 class="text-sm font-bold text-purple-200 mb-3">🕐 睡眠帯タイムライン（推奨1件目）</h2>
+    <div class="relative h-10 bg-white/10 rounded-full overflow-hidden" id="timeline">
+      <div id="sleepBand" class="absolute top-0 h-full bg-gradient-to-r from-indigo-500 to-purple-500 opacity-80 sleep-band rounded-full"></div>
+    </div>
+    <div class="flex justify-between text-xs text-purple-400 mt-1">
+      <span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>24:00</span>
+    </div>
+    <p id="timelineLabel" class="text-center text-purple-200 font-semibold mt-2 text-sm"></p>
+  </section>
+
+</main>
+
+<footer class="relative z-10 text-center text-xs text-purple-500 pb-8 px-6">
+  睡眠周期の個人差があります。このツールは一般的な90分周期の参考値を提供するものです。
+</footer>
+
+<script>
+const STORAGE_KEY = 'app-factory-sleep-cycle-planner-v1';
+let stored = { mode:'A', sleepTime:'23:00', wakeTime:'07:00' };
+try { const s = localStorage.getItem(STORAGE_KEY); if(s) stored = JSON.parse(s); } catch(e){}
+
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(stored)); }
+
+let currentMode = stored.mode || 'A';
+
+function setMode(m) {
+  currentMode = m;
+  document.getElementById('modeA').setAttribute('aria-selected', m==='A');
+  document.getElementById('modeB').setAttribute('aria-selected', m==='B');
+  if(m==='A') {
+    document.getElementById('modeA').className='flex-1 py-3 rounded-xl font-bold transition text-sm bg-indigo-600 text-white shadow-lg';
+    document.getElementById('modeB').className='flex-1 py-3 rounded-xl font-bold transition text-sm text-purple-300 hover:text-white';
+    document.getElementById('labelA').classList.remove('hidden');
+    document.getElementById('labelB').classList.add('hidden');
+  } else {
+    document.getElementById('modeB').className='flex-1 py-3 rounded-xl font-bold transition text-sm bg-indigo-600 text-white shadow-lg';
+    document.getElementById('modeA').className='flex-1 py-3 rounded-xl font-bold transition text-sm text-purple-300 hover:text-white';
+    document.getElementById('labelB').classList.remove('hidden');
+    document.getElementById('labelA').classList.add('hidden');
+  }
+}
+
+// 初期値復元
+document.getElementById('sleepTime').value = stored.sleepTime || '23:00';
+document.getElementById('wakeTime').value  = stored.wakeTime  || '07:00';
+setMode(currentMode);
+
+function parseHM(str) {
+  const [h,m] = str.split(':').map(Number);
+  return h*60+m;
+}
+function fmtHM(totalMin) {
+  totalMin = ((totalMin % 1440) + 1440) % 1440;
+  return `${String(Math.floor(totalMin/60)).padStart(2,'0')}:${String(totalMin%60).padStart(2,'0')}`;
+}
+function cycleLabel(n) { return `${n}周期 (${n*1.5}時間)`; }
+const cycleColors = [
+  'from-violet-500 to-purple-600',
+  'from-indigo-500 to-blue-600',
+  'from-sky-500 to-cyan-600',
+  'from-teal-500 to-emerald-600',
+];
+
+document.getElementById('calcBtn').addEventListener('click', () => {
+  stored.sleepTime = document.getElementById('sleepTime').value;
+  stored.wakeTime  = document.getElementById('wakeTime').value;
+  stored.mode = currentMode;
+  save();
+
+  const FALL_ASLEEP = 15; // 入眠15分
+  const CYCLE = 90;
+  const candidates = [];
+
+  if(currentMode === 'A') {
+    const bedMin = parseHM(stored.sleepTime);
+    // 5周期〜6周期（推奨帯）+ 4,7周期（参考）
+    [4,5,6,7].forEach(n => {
+      const wake = bedMin + FALL_ASLEEP + n * CYCLE;
+      candidates.push({ wakeStr: fmtHM(wake), cycles: n, sleepMin: bedMin + FALL_ASLEEP, wakeMin: wake });
+    });
+  } else {
+    const wakeMin = parseHM(stored.wakeTime);
+    [4,5,6,7].forEach(n => {
+      const bed = wakeMin - FALL_ASLEEP - n * CYCLE;
+      candidates.push({ bedStr: fmtHM(bed), cycles: n, sleepMin: ((bed+FALL_ASLEEP)+1440*2)%1440, wakeMin: ((wakeMin)+1440*2)%1440 });
+    });
+  }
+
+  const res = document.getElementById('resultSection');
+  const cards = document.getElementById('resultCards');
+  const title = document.getElementById('resultTitle');
+  res.classList.remove('hidden');
+  cards.innerHTML = '';
+
+  title.textContent = currentMode==='A'
+    ? `🌙 ${stored.sleepTime} に就寝した場合の推奨起床時刻`
+    : `⏰ ${stored.wakeTime} に起きたい場合の推奨就寝時刻`;
+
+  candidates.reverse().forEach((c,i) => {
+    const card = document.createElement('div');
+    card.className = `rec-card bg-gradient-to-br ${cycleColors[i%4]} rounded-2xl p-4 text-center cursor-default fade-in`;
+    card.style.animationDelay = (i*0.08)+'s';
+    const mainTime = currentMode==='A' ? c.wakeStr : c.bedStr;
+    const badge = c.cycles===5||c.cycles===6 ? '⭐ 推奨' : '参考';
+    card.innerHTML = `
+      <div class="text-3xl font-black mb-1">${mainTime}</div>
+      <div class="text-white/80 text-xs">${cycleLabel(c.cycles)}</div>
+      <div class="mt-1 text-xs font-bold ${c.cycles===5||c.cycles===6?'text-yellow-200':'text-white/60'}">${badge}</div>`;
+    cards.appendChild(card);
+  });
+
+  // タイムライン（推奨=5周期=index1）
+  const best = candidates.find(c=>c.cycles===5) || candidates[1];
+  const tl = document.getElementById('timelineSection');
+  tl.classList.remove('hidden');
+  const band = document.getElementById('sleepBand');
+  const startPct = (best.sleepMin % 1440) / 1440 * 100;
+  const durMin = best.cycles * CYCLE;
+  const durPct = durMin / 1440 * 100;
+  band.style.left = startPct + '%';
+  band.style.width = durPct + '%';
+  const wakeStr = fmtHM(best.sleepMin + durMin);
+  document.getElementById('timelineLabel').textContent =
+    `就寝 ${fmtHM(best.sleepMin)} → 起床 ${wakeStr}（${best.cycles}周期 · ${durMin}分）`;
+});
+</script>
+</body>
+</html>
